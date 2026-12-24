@@ -14,4 +14,24 @@ public class Match
     public decimal PitchCost { get; set; }
     public MatchStatus Status { get; set; }
     public List<Participation> Participations { get; set; } = [];
+
+    public Participation Join(Guid userId, DateTimeOffset now)
+    {
+        if (Status != MatchStatus.Open) throw new ConflictException("Sign-ups for this match are closed");
+        if (Participations.Any(p => p.UserId == userId)) throw new ConflictException("This user has already joined the match");
+        
+        bool canBeConfirmed = Participations.Count(p => p.Status == ParticipationStatus.Confirmed) < MaxPlayers;
+        var status = canBeConfirmed ? ParticipationStatus.Confirmed : ParticipationStatus.Waitlist;
+
+        var p = new Participation
+        {
+            UserId = userId,
+            MatchId = Id,
+            Status = status,
+            JoinedAt = now
+        };
+
+        Participations.Add(p);
+        return p;
+    }
 }
