@@ -34,4 +34,26 @@ public class Match
         Participations.Add(p);
         return p;
     }
+
+    public Guid? Leave(Guid userId)
+    {
+        if (Status != MatchStatus.Open) throw new ConflictException("The participant list of this match can no longer be changed");
+        var participation = Participations.FirstOrDefault(p => p.UserId == userId);
+        if (participation is null) throw new NotFoundException("Participant not found");
+
+        Participations.Remove(participation);
+
+        var wasConfirmed = participation.Status == ParticipationStatus.Confirmed;
+        if (!wasConfirmed) return null;
+        
+        var firstInQueue = Participations
+            .Where(p => p.Status == ParticipationStatus.Waitlist)
+            .OrderBy(p => p.JoinedAt)
+            .FirstOrDefault();
+
+        if (firstInQueue is null) return null;
+
+        firstInQueue.Status = ParticipationStatus.Confirmed;
+        return firstInQueue.UserId;
+    }
 }
