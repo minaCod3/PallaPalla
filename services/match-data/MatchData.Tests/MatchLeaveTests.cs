@@ -6,24 +6,7 @@ public class MatchLeaveTests
 {
     private static (Match Match, List<Guid> UserIds) CreateFullMatchWithWaitlist(int waitlistCount)
     {
-        var match =  new Match 
-        {
-            Id = Guid.NewGuid(),
-            GroupId = Guid.NewGuid(),
-            OrganizerId = Guid.NewGuid(),
-            StartsAt = DateTimeOffset.UtcNow,
-            CreatedAt = DateTimeOffset.UtcNow,
-            Status = MatchStatus.Open,
-            Venue = new Venue
-            {
-                Name = "Incredible Stadium",
-                Address = "Via Manzoni, 17 (TN)"
-            },
-            WeatherSnapshot = new WeatherSnapshot
-            {
-                Verdict = "UNAVAILABLE"
-            },
-        };
+        var match = TestMatches.CreateOpen();
 
         var t0 = new DateTimeOffset(2027, 1, 1, 18, 0, 0, TimeSpan.Zero);
         var userIds = new List<Guid>();
@@ -93,7 +76,7 @@ public class MatchLeaveTests
     public void Leave_WhenMatchIsNotOpen_ThrowsConflict(MatchStatus status)
     {
         var (match, userIds) = CreateFullMatchWithWaitlist(0);
-        match.Status = status;
+        match.MoveTo(status);
 
         Assert.Throws<ConflictException>(() => match.Leave(userIds[0]));
     }

@@ -12,7 +12,7 @@ public class Match
     public required Venue Venue { get; set; }
     public required WeatherSnapshot WeatherSnapshot { get; set; }
     public decimal PitchCost { get; set; }
-    public MatchStatus Status { get; set; }
+    public MatchStatus Status { get; private set; }
     public List<Participation> Participations { get; set; } = [];
 
     public Participation Join(Guid userId, DateTimeOffset now)
@@ -55,5 +55,13 @@ public class Match
 
         firstInQueue.Status = ParticipationStatus.Confirmed;
         return firstInQueue.UserId;
+    }
+
+    public void ChangeStatus(MatchStatus newStatus)
+    {
+        if (!Status.CanTransitionTo(newStatus))
+            throw new ConflictException($"Cannot change match status from {Status} to {newStatus}");
+
+        Status = newStatus;
     }
 }
