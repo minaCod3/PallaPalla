@@ -1,5 +1,5 @@
 import secrets
-from fastapi import FastAPI, Depends, HTTPException, status
+from fastapi import FastAPI, Depends, HTTPException, Header, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import select
@@ -8,10 +8,20 @@ from app.models import Group, GroupMembership
 from app.auth import CurrentUser, get_current_user, verify_internal_key
 from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
+from app.schemas import AuthorizeRequest, AuthorizeResponse
+from app.config import settings
+
+
+
 
 Base.metadata.create_all(bind=engine)
+INTERNAL_API_KEY = settings.internal_api_key
 
 app = FastAPI(title="PCS1 - Identity & Groups", version="0.1.0")
+
+def verify_internal_key(x_internal_api_key: str = Header(...)):
+    if x_internal_api_key != INTERNAL_API_KEY:
+        raise HTTPException(status_code=403, detail="Invalid internal API key")
 
 app.add_middleware(
     CORSMiddleware,
@@ -21,7 +31,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Match Davide's error format across services
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request, exc: HTTPException):
     return JSONResponse(
@@ -104,7 +113,6 @@ def join_group(
     db.commit()
     return {"group_id": group.id, "name": group.name, "user_id": user.sub}
 
-# Internal endpoint for PCS2 (Davide) to verify group membership
 @app.get("/internal/groups/{group_id}/members/{user_id}", dependencies=[Depends(verify_internal_key)])
 def check_membership(group_id: str, user_id: str, db: Session = Depends(get_db)):
     group = db.get(Group, group_id)
@@ -122,3 +130,36 @@ def check_membership(group_id: str, user_id: str, db: Session = Depends(get_db))
         "is_member": membership is not None,
         "is_owner": group.owner_id == user_id,
     }
+
+@app.get(
+    "/internal/authorize",
+    response_model=AuthorizeResponse,
+    dependencies=[Depends(verify_internal_key)],
+)
+def authorize_action(payload: AuthorizeRequest, db: Session = Depends(get_db)):
+    group = db.query(Group).filter(Group.id == payload.group_id).first()
+    if not group:
+        return AuthorizeResponse(allowed=False, reason="Group not found")
+
+    membership = (
+        db.query(GroupMembership)
+        .filter(
+            GroupMembership.group_id == payload.group_id,
+            GroupMembership.user_id == payload.user_id,
+        )
+        .first()
+    )
+
+    is_organizer = str(group.owner_id) == str(payload.user_id)
+
+    if payload.action in {"manage_group", "create_match", "remove_member"}:
+        if is_organizer:
+            return AuthorizeResponse(allowed=True)
+        return AuthorizeResponse(allowed=False, reason="User is not an organizer of this group")
+
+    if payload.action in {"view_group", "join_match"}:
+        if membership is not None or is_organizer:
+            return AuthorizeResponse(allowed=True)
+        return AuthorizeResponse(allowed=False, reason="User is not a member of this group")
+
+    return AuthorizeResponse(allowed=False, reason="Unsupported action")
