@@ -32,7 +32,7 @@ useEffect(() => {
         .getUser()
         .then((existingUser) => {
           if (!existingUser || existingUser.expired) {
-            userManager.signinRedirect();
+            userManager.signinRedirect({ prompt: "login" });
             return;
           }
           setUser(existingUser);
@@ -147,6 +147,13 @@ useEffect(() => {
   const isAdmin = user.profile.groups?.includes("admins");
   const displayName = user.profile.name || user.profile.preferred_username || user.profile.email;
 
+async function handleSignOut() {
+  const idToken = user?.id_token;
+  await userManager.signoutRedirect({
+    id_token_hint: idToken,
+  });
+}
+
   return (
     <div>
       <header className="navbar">
@@ -157,7 +164,7 @@ useEffect(() => {
         <div className="nav-user">
           <span>{displayName}</span>
           {isAdmin && <span className="admin-tag">Admin</span>}
-          <button className="btn btn-ghost" onClick={() => userManager.signoutRedirect()}>
+          <button className="btn btn-ghost" onClick={handleSignOut}>
             Sign out
           </button>
         </div>
